@@ -1,281 +1,63 @@
-# MysteryTable — Project Overview
+# MysteryTable
 
-## What This Project Is
+Ever been stuck in the endless loop of "where should we eat?" Yeah, us too. That's why we built MysteryTable — a restaurant booking app that flips the whole thing on its head. Instead of scrolling through endless reviews and menus, you just pick when you want to eat and how many of you are going. We pick the restaurant. You find out where after you commit.
 
-**MysteryTable** is a full-stack restaurant booking platform with a unique twist: users book a table *without knowing which restaurant* they'll be dining at. They pick a date, time, and party size — and only AFTER booking is the restaurant revealed. It's a "surprise dining experience" concept.
+The idea came from wanting to bring back a bit of spontaneity to dining out. Remember when you'd just show up somewhere and it was actually good? That's the vibe we're going for, except now you can actually get a table on a Saturday night.
 
----
+# What This Actually Is
 
-## Tech Stack
+It's a full-stack web app with a React frontend and an Express backend talking to each other through a SQLite database. Nothing exotic on the stack — we wanted to keep it straightforward so the concept could do the heavy lifting.
 
-| Layer | Technology |
-|-------|-----------|
-| **Frontend** | React 18.2 + React Router DOM 6, Vite 5 (build tool), Axios (HTTP client) |
-| **Backend** | Express 4.18 |
-| **Database** | SQLite via Sequelize 6.35 ORM |
-| **Auth** | JWT (jsonwebtoken 9.0) + bcryptjs 2.4 for password hashing |
-| **Dev Orchestration** | concurrently (runs server + client simultaneously) |
-| **Styling** | Plain CSS with CSS custom properties (no CSS framework) |
+The frontend is React with Vite as the build tool, which keeps things snappy during development. No Redux or anything fancy for state management — just React Router for navigation and a bit of local state in the main App component. We used plain CSS with custom properties, so theming is easy if someone wants to skin it later.
 
----
+On the backend, Express handles the API routes. We went with Sequelize as the ORM because it makes working with SQLite feel less tedious, and the model associations actually read pretty cleanly once you set them up. Authentication is JWT-based — tokens go in localStorage and get attached to every request through an Axios interceptor so we don't have to think about it after the initial setup.
 
-## Project Structure
+# The Core Flow
 
-```
-C:\Users\micky\testing\
-├── client/                      # React frontend (Vite)
-│   ├── package.json
-│   ├── vite.config.js          # Dev server on port 5173, proxies /api to :3000
-│   ├── index.html
-│   └── src/
-│       ├── main.jsx             # React entry point
-│       ├── App.jsx              # Root component, routing, auth state
-│       ├── api.js              # Axios instance with JWT interceptor
-│       ├── index.css
-│       ├── components/
-│       │   └── Navbar.jsx
-│       └── pages/
-│           ├── Home.jsx        # Landing page
-│           ├── Login.jsx
-│           ├── Register.jsx
-│           ├── Browse.jsx      # Search → book → reveal restaurant
-│           ├── MyBookings.jsx  # User's bookings, cancel option
-│           └── AdminPanel.jsx # Admin: manage restaurants + view all bookings
-├── server/                      # Express backend
-│   ├── index.js                # App entry, CORS, routes, DB sync, seed
-│   ├── db.js                   # Sequelize SQLite setup
-│   ├── models/
-│   │   ├── User.js
-│   │   ├── Restaurant.js
-│   │   ├── TimeSlot.js
-│   │   └── Booking.js
-│   ├── middleware/
-│   │   └── auth.js             # authJWT middleware, adminOnly middleware
-│   └── routes/
-│       ├── auth.js             # /api/auth
-│       ├── restaurants.js      # /api/restaurants
-│       ├── slots.js            # /api/slots
-│       ├── bookings.js         # /api/bookings
-│       └── admin.js            # /api/admin/bookings
-├── package.json                # Root: runs both with concurrently
-└── package-lock.json
-```
+Here's how it works from a user perspective. You land on the browse page, tell us what date you want, what time, and how big your group is. The backend checks all our restaurants and time slots, but here's the thing — it only tells you how many tables are available, not which restaurants have them. You're essentially blind-ordering a dining experience.
 
----
+You pick a slot and confirm the booking. That's when we show you everything — the restaurant name, what kind of food they serve, where it is, even a picture. Either you love the surprise or you don't, but hey, you already booked it.
 
-## Database Schema
+If you need to change plans, you can cancel from the My Bookings page. That frees the slot back up for someone else.
 
-### User
-| Column | Type | Notes |
-|--------|------|-------|
-| id | INTEGER | PK, auto-increment |
-| name | STRING | NOT NULL |
-| email | STRING | UNIQUE, NOT NULL |
-| passwordHash | STRING | NOT NULL |
-| role | ENUM | 'customer' (default) or 'admin' |
+# Backend Architecture
 
-### Restaurant
-| Column | Type | Notes |
-|--------|------|-------|
-| id | INTEGER | PK |
-| name | STRING | NOT NULL |
-| cuisine | STRING | NOT NULL |
-| address | STRING | NOT NULL |
-| description | TEXT | |
-| imageUrl | STRING | |
-| capacity | INTEGER | default 20 |
-| adminId | INTEGER | FK to User (set during seed) |
+The server is pretty standard Express setup. We split it into models, routes, and middleware the way you'd expect.
 
-### TimeSlot
-| Column | Type | Notes |
-|--------|------|-------|
-| id | INTEGER | PK |
-| restaurantId | INTEGER | FK to Restaurant |
-| date | DATEONLY | e.g. "2026-04-19" |
-| time | STRING | e.g. "18:00" |
-| available | BOOLEAN | default true |
+The models are User, Restaurant, TimeSlot, and Booking. The associations are: a restaurant has many time slots, a user has many bookings, and time slots track whether they're currently booked. Simple stuff.
 
-### Booking
-| Column | Type | Notes |
-|--------|------|-------|
-| id | INTEGER | PK |
-| userId | INTEGER | FK to User |
-| restaurantId | INTEGER | FK to Restaurant |
-| timeSlotId | INTEGER | FK to TimeSlot |
-| partySize | INTEGER | NOT NULL |
-| status | ENUM | confirmed / cancelled / completed |
+There's an auth middleware that verifies the JWT token on protected routes, and an admin-only middleware that re-checks the user's role from the database on every admin request. Not the most efficient thing in the world, but it's explicit and hard to mess up.
 
-**Relationships:**
-- Restaurant → TimeSlot (1:many)
-- Restaurant → Booking (1:many)
-- User → Booking (1:many)
-- TimeSlot → Booking (1:many)
+The seed function runs on startup if there's no admin user in the system. It creates a default admin account, eight pre-loaded restaurants, and then generates two weeks of time slots for each one — seven slots a day from 6 PM to 9 PM. So out of the box there's actually a usable amount of data to play with.
 
----
+# Frontend Architecture
 
-## API Endpoints
+React app, Vite for dev server and builds. The main App component holds the user state and passes it down through routes. Each page is self-contained — Login, Register, Browse, MyBookings, AdminPanel, and a simple Home landing page.
 
-### Auth (`/api/auth`)
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| POST | `/register` | No | Create user → returns user + JWT |
-| POST | `/login` | No | Login → returns user + JWT |
-| GET | `/me` | JWT | Get current user info |
+API calls go through a centralized Axios instance that has the JWT interceptor wired up. So anywhere we call that API, the auth header just works. No extra headers in the component code.
 
-### Restaurants (`/api/restaurants`)
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| GET | `/` | No | List all restaurants with time slots |
-| POST | `/` | JWT + Admin | Create restaurant |
-| PUT | `/:id` | JWT + Admin | Update restaurant |
-| DELETE | `/:id` | JWT + Admin | Delete restaurant |
+The Browse page is the interesting one — it has the multi-step flow where you search, see slot availability without restaurant details, pick one, and then the booking response hands back the full restaurant info for the reveal.
 
-### Slots (`/api/slots`)
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| GET | `/` | No | Search: `?date=&time=&partySize=` — returns ONLY slot count, NOT restaurant names |
+AdminPanel has two tabs: one for managing the restaurant list (add or remove entries) and one for seeing every booking in the system with user and restaurant details attached.
 
-### Bookings (`/api/bookings`)
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| GET | `/` | JWT | Get current user's bookings |
-| POST | `/` | JWT | Create booking (marks slot unavailable, **reveals restaurant**) |
-| DELETE | `/:id` | JWT | Cancel booking (marks slot available again) |
+# Security Stuff Worth Knowing
 
-### Admin (`/api/admin`)
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| GET | `/bookings` | JWT + Admin | Get ALL bookings across all users |
+A few things we'd change before production. The JWT secret has a hardcoded fallback in case the environment variable isn't set — fine for development, but we'd want that in a proper .env file for real deployment. Same thing with the admin credentials — they're in the seed code right now, which is fine for a demo, but you'd want those injected through environment variables in production.
 
----
+There's no rate limiting on the auth endpoints either, so a determined person could hammer the login route. We'd add express-rate-limit there.
 
-## Key Architecture Patterns
+The CORS setup is permissive in development — it just uses the default Express cors middleware with no restrictions. Fine for running locally, but we'd lock that down with specific origins for a real deployment.
 
-### Monorepo-style Dev Setup
-Root `package.json` uses `concurrently` to run both server and client:
-```json
-"dev": "concurrently \"npm run server\" \"npm run client\""
-```
-Server runs on port 3000, client (Vite) on port 5173. Vite proxies `/api/*` to `:3000`.
+# Running It
 
-### The "Mystery" UX Flow (core differentiator)
-1. User searches slots by date/time/partySize
-2. API returns only **available slot count** — NO restaurant names revealed at this stage
-3. User selects a slot and books
-4. **Only NOW** is the restaurant revealed (name, cuisine, address, image)
-5. The reveal happens in the POST `/api/bookings` response — it returns the full booking object including restaurant details
+You'll need Node.js installed. Clone the repo, run npm install from the root, and then npm run dev. That fires up both the Express server on port 3000 and the Vite dev server on port 5173. The Vite config proxies any /api requests to the Express server, so you don't deal with CORS headaches during development.
 
-### JWT Auth Pattern
-- Token stored in `localStorage`
-- Axios interceptor auto-attaches `Authorization: Bearer <token>` to all requests
-- Middleware `authJWT` verifies token on protected routes
-- Middleware `adminOnly` re-fetches user from DB to check role on every admin request
-- Token expiry: 7 days
+For production, you'd run npm run build from the client directory to get the static assets, and then either serve those through Express or deploy to a CDN and point Express at it.
 
-### Seed on Startup (`server/index.js`)
-On every server start, if no admin exists:
-1. Creates admin user: `admin@mysterytable.com` / `admin123`
-2. Creates 8 pre-defined restaurants (The Velvet Fork, Sakura Garden, Taco Fiesta, etc.)
-3. Generates 14 days × 7 time slots (18:00–21:00) per restaurant
+The default admin account you'll get on first run is admin@mysterytable.com with the password admin123. You can create regular user accounts through the normal registration flow.
 
-### Sequelize Sync
-```javascript
-await sequelize.sync({ force: false });
-```
-Does NOT drop tables on restart — only creates if not exist.
+# Why We Built It This Way
 
----
+We wanted something that felt real but wasn't over-engineered. A lot of tutorial projects end up being a thin wrapper around CRUD with no actual product logic. This one has the reveal mechanic which actually required some thought — the slots endpoint deliberately omits restaurant details, and the booking endpoint is where everything comes together.
 
-## Environment Variables
-
-Only one is used, with a hardcoded fallback:
-```
-JWT_SECRET=mysterytable-secret-key-change-in-production  # default fallback
-PORT=3000                                                 # server port
-```
-
-No `.env` file is used — configuration is inline.
-
----
-
-## Running the Project
-
-```bash
-npm install        # install root + client deps
-npm run dev        # runs server (:3000) + client (:5173) together
-```
-
-To run server alone: `npm run server` or `node server/index.js`
-To run client alone: `npm run dev --prefix client`
-
-Production build: `npm run build --prefix client` → outputs to `client/dist`
-
----
-
-## Notable Code Details
-
-### Admin Middleware (re-fetches user on every call)
-```javascript
-const adminOnly = async (req, res, next) => {
-  const user = await User.findByPk(req.user.id);
-  if (!user || user.role !== 'admin') {
-    return res.status(403).json({ error: 'Admin access required' });
-  }
-  next();
-};
-```
-
-### Slot Search Filters by Capacity
-In `routes/slots.js`, the search joins with Restaurant and filters:
-```javascript
-where: {
-  available: true,
-  date,
-  time,
-  '$restaurant.capacity$': { [Op.gte]: partySize }
-}
-```
-
-### Booking Cancellation Unlocks Slot
-```javascript
-await TimeSlot.update({ available: true }, { where: { id: booking.timeSlotId } });
-await booking.update({ status: 'cancelled' });
-```
-
-### Axios Interceptor Auto-Attaches Token
-```javascript
-api.interceptors.request.use(config => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-```
-
----
-
-## Security Considerations (Interview Points)
-
-1. **JWT secret has hardcoded fallback** — should use `.env` in production
-2. **Admin credentials are in source code** — `admin@mysterytable.com` / `admin123` visible in seed
-3. **No rate limiting** on auth endpoints (brute-force possible)
-4. **No input validation library** — manual checks like `if (!name || !email || !password)`
-5. **Admin middleware re-fetches user from DB** on every admin request (performance + potential timing issues)
-6. **CORS is wide open** — `app.use(cors())` allows any origin
-
----
-
-## Testing
-
-**No test framework is configured** — there are no test files in the project.
-
----
-
-## Interview Talking Points
-
-- **Explain the mystery mechanic**: The slot search deliberately hides restaurant names. The reveal only happens on booking confirmation. This is the product's core differentiator.
-- **JWT flow**: Token-based stateless auth, stored in localStorage, attached via Axios interceptor.
-- **MVC-like backend**: Models, Routes, Middleware separation.
-- **Sequelize ORM**: Defined models with associations, SQLite for simplicity/portability.
-- **Seed strategy**: Auto-creates admin + sample data on first startup.
-- **Monorepo dev**: Two separate servers (Express + Vite) orchestrated with concurrently, with Vite proxying API calls.
-- **State management**: React Router + local auth state in App.jsx (no Redux/Context needed at this scale).
+It's also a good example of a split frontend/backend setup without going full microservice. The API is RESTful, the auth pattern is standard, and the database is simple enough to reason about but structured enough to show real relationships.
